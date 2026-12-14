@@ -112,13 +112,13 @@ The same key can be used for all three apps: add its public key to Uberspace onc
 
 The workflow defaults to host `leo.uberspace.de`, user `andy`, port `22`, path `/home/andy/code/imageboard` and supervisor service `imageboard`. Override any of them with repository variables (**Settings → Secrets and variables → Actions → Variables**):
 
-| Variable | Default |
-| --- | --- |
-| `UBERSPACE_HOST` | `leo.uberspace.de` |
-| `UBERSPACE_USER` | `andy` |
-| `UBERSPACE_PORT` | `22` |
-| `UBERSPACE_PATH` | `/home/andy/code/imageboard` |
-| `UBERSPACE_SERVICE` | `imageboard` |
+| Variable            | Default                      |
+| ------------------- | ---------------------------- |
+| `UBERSPACE_HOST`    | `leo.uberspace.de`           |
+| `UBERSPACE_USER`    | `andy`                       |
+| `UBERSPACE_PORT`    | `22`                         |
+| `UBERSPACE_PATH`    | `/home/andy/code/imageboard` |
+| `UBERSPACE_SERVICE` | `imageboard`                 |
 
 ### Server credentials
 
@@ -134,7 +134,7 @@ nano .env
 
 (If you already have `~/code/imageboard/secrets.json` with `AWS_KEY`/`AWS_SECRET`, you can keep using it and skip those two values in `.env`.)
 
-Fill in `DATABASE_URL`, `AWS_KEY` and `AWS_SECRET`. You can either put them in `.env` (recommended) or keep them in `~/code/imageboard/secrets.json` (already supported; `secrets.json` is excluded from deployment and not overwritten). `.env`/environment variables take precedence over `secrets.json`. The deploy creates `uploads/` if needed; that directory is also excluded from syncing so uploaded files are not deleted.
+Fill in `DATABASE_URL`, `AWS_KEY` and `AWS_SECRET`. You can either put them in `.env` (recommended) or keep them in `~/code/imageboard/secrets.json` (already supported; `secrets.json` is excluded from deployment and not overwritten). `.env` environment variables take precedence over `secrets.json`. The deploy creates `uploads/` if needed; that directory is also excluded from syncing so uploaded files are not deleted.
 
 ### Notes
 
