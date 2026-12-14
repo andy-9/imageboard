@@ -2,21 +2,20 @@ const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 const fs = require("fs");
 const { exec } = require('child_process');
 
-let secrets;
-if (process.env.NODE_ENV == "production") {
-    secrets = process.env; // in prod the secrets are environment variables
-} else {
-    try {
-        secrets = require("./secrets"); // in dev they are in secrets.json which is listed in .gitignore
-    } catch (error) {
-        if (error.code !== "MODULE_NOT_FOUND") {
-            throw error;
-        }
-        // Allow the app and its tests to start without AWS credentials; only
-        // uploads need them.
-        secrets = {};
+let fileSecrets = {};
+try {
+    fileSecrets = require("./secrets"); // optional local/server file, git-ignored
+} catch (error) {
+    if (error.code !== "MODULE_NOT_FOUND") {
+        throw error;
     }
 }
+
+// Environment variables (or .env) take precedence over secrets.json.
+const secrets = {
+    AWS_KEY: process.env.AWS_KEY || fileSecrets.AWS_KEY,
+    AWS_SECRET: process.env.AWS_SECRET || fileSecrets.AWS_SECRET,
+};
 
 const s3 = new S3Client({
     region: process.env.AWS_REGION || "eu-central-1",

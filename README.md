@@ -18,7 +18,7 @@ This Single Page Application works with state, un-/mounting, dynamic routing, cl
 
 ### Prerequisites
 
-- Node.js 26 (see `.nvmrc`; if you use nvm, run `nvm use`).
+- Node.js 22 (see `.nvmrc`; if you use nvm, run `nvm use`).
 - PostgreSQL 13 or newer.
 - AWS credentials only if you want to upload new images: uploads are stored in Amazon S3, not on the local disk.
 
@@ -59,7 +59,7 @@ docker exec -i imageboard-db psql -U postgres -d imageboard < sql/images.sql
 
 ### 3. Provide AWS credentials (optional)
 
-`s3.js` reads `secrets.json` when `NODE_ENV` is not `production`. If the file is missing, the app still starts and browsing, commenting and deleting work; only new uploads need credentials.
+`s3.js` reads credentials from environment variables (or `.env`) first and falls back to `secrets.json`. If neither is present, the app still starts and browsing, commenting and deleting work; only new uploads need credentials.
 
 ```bash
 echo '{"AWS_KEY":"","AWS_SECRET":""}' > secrets.json
@@ -132,7 +132,9 @@ chmod 600 .env
 nano .env
 ```
 
-Fill in `DATABASE_URL`, `AWS_KEY` and `AWS_SECRET`. `NODE_ENV=production` makes the app read these values instead of `secrets.json`. The deploy creates `uploads/` if needed; that directory is also excluded from syncing so uploaded files are not deleted.
+(If you already have `~/code/imageboard/secrets.json` with `AWS_KEY`/`AWS_SECRET`, you can keep using it and skip those two values in `.env`.)
+
+Fill in `DATABASE_URL`, `AWS_KEY` and `AWS_SECRET`. You can either put them in `.env` (recommended) or keep them in `~/code/imageboard/secrets.json` (already supported; `secrets.json` is excluded from deployment and not overwritten). `.env`/environment variables take precedence over `secrets.json`. The deploy creates `uploads/` if needed; that directory is also excluded from syncing so uploaded files are not deleted.
 
 ### Notes
 
