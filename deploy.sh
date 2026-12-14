@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 set -x
 
-rsync --recursive --verbose --delete --exclude ".git" --exclude "node_modules" --exclude "uploads" --exclude "secrets.json" . andy@leo.uberspace.de:/home/andy/code/imageboard
-ssh andy@leo.uberspace.de "supervisorctl stop imageboard && cd ~/code/imageboard && npm install && supervisorctl start imageboard"
+rsync --recursive --verbose --delete \
+    --exclude ".git" \
+    --exclude ".github" \
+    --exclude "node_modules" \
+    --exclude "uploads" \
+    --exclude "secrets.json" \
+    --exclude ".env" \
+    . andy@leo.uberspace.de:/home/andy/code/imageboard
+ssh andy@leo.uberspace.de "cd ~/code/imageboard && mkdir -p uploads && npm ci --omit=dev && supervisorctl restart imageboard"

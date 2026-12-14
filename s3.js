@@ -1,4 +1,4 @@
-const aws = require("aws-sdk");
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 const fs = require("fs");
 const { exec } = require('child_process');
 
@@ -6,12 +6,24 @@ let secrets;
 if (process.env.NODE_ENV == "production") {
     secrets = process.env; // in prod the secrets are environment variables
 } else {
-    secrets = require("./secrets"); // in dev they are in secrets.json which is listed in .gitignore
+    try {
+        secrets = require("./secrets"); // in dev they are in secrets.json which is listed in .gitignore
+    } catch (error) {
+        if (error.code !== "MODULE_NOT_FOUND") {
+            throw error;
+        }
+        // Allow the app and its tests to start without AWS credentials; only
+        // uploads need them.
+        secrets = {};
+    }
 }
 
-const s3 = new aws.S3({
-    accessKeyId: secrets.AWS_KEY,
-    secretAccessKey: secrets.AWS_SECRET,
+const s3 = new S3Client({
+    region: process.env.AWS_REGION || "eu-central-1",
+    credentials: {
+        accessKeyId: secrets.AWS_KEY,
+        secretAccessKey: secrets.AWS_SECRET,
+    },
 });
 
 exports.upload = (req, res, next) => {
@@ -24,8 +36,8 @@ exports.upload = (req, res, next) => {
     }
     const { filename, mimetype, size, path } = req.file;
 
-    const promise = s3
-        .putObject({
+    const promise = s3.send(
+        new PutObjectCommand({
             Bucket: "imageboard23",
             ACL: "public-read", // ACL public-read: once the file is uploaded anyone can see the file
             Key: filename,
@@ -33,7 +45,7 @@ exports.upload = (req, res, next) => {
             ContentType: mimetype, // type of file
             ContentLength: size,
         })
-        .promise(); // returns whole function as a promise
+    );
 
     promise
         .then(() => {

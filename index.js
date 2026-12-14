@@ -1,9 +1,18 @@
+// Load optional .env file (used on the server for credentials).
+try {
+    process.loadEnvFile();
+} catch (error) {
+    if (error.code !== "ENOENT") {
+        throw error;
+    }
+}
+
 const express = require("express");
 const app = express();
 const db = require("./db.js");
 const s3 = require("./s3");
 const config = require("./config");
-const rateLimit = require('express-rate-limit')
+const { rateLimit } = require('express-rate-limit')
 
 app.use(express.static("public"));
 app.use(express.json());
@@ -77,12 +86,12 @@ app.post("/load-more", (req, res) => {
 // limit upload to 5 images/h
 const uploadLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour
-    max: 5, // Limit each IP to 5 create account requests per `window` (here, per hour)
+    limit: 5, // Limit each IP to 5 uploads per `window` (here, per hour)
     message:
-        'Too many accounts created from this IP, please try again after an hour',
+        'Too many uploads from this IP, please try again after an hour',
     standardHeaders: false, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
-    keyGenerator: (request, response) => "snowflake",
+    keyGenerator: () => "snowflake",
 })
 
 app.post("/upload", uploadLimiter, uploader.single("file"), s3.upload, (req, res) => {
@@ -179,6 +188,11 @@ app.post("/delete", (req, res) => {
         });
 });
 
-app.listen(process.env.PORT || 8080, () =>
-    console.log("index.js: IB server is listening.")
-);
+// run only when index.js is run by node, not by jest/supertest:
+if (require.main === module) {
+    app.listen(process.env.PORT || 8080, () =>
+        console.log("index.js: IB server is listening.")
+    );
+}
+
+module.exports = app;

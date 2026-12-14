@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Do not cancel a push/manual run halfway through a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests and smoke test (Node 26)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: imageboard
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d imageboard"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/imageboard
+      PORT: 8080
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check JavaScript syntax
+        run: find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -r -n1 node --check
+
+      - name: Build (if a build script exists)
+        run: npm run build --if-present
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Prepare database for smoke test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/images.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO images (url, username, title, description) VALUES ('https://placehold.co/600x400/png', 'ci', 'CI smoke test', 'Seeded for CI');"
+
+      - name: Smoke test the running app
+        run: |
+          set -euo pipefail
+          mkdir -p uploads
+          printf '{"AWS_KEY":"","AWS_SECRET":""}\n' > secrets.json
+          node index.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          ready=false
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/images > /dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != "true" ]; then
+            cat server.log
+            exit 1
+          fi
+
+          curl -fsS http://localhost:8080/ | grep "Imageboard" > /dev/null
+          curl -fsS http://localhost:8080/images | grep "CI smoke test" > /dev/null
+          curl -fsS http://localhost:8080/modal-id/1 | grep "CI smoke test" > /dev/null
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d '{"username":"ci","comment":"hello from CI","image_id":1}' \
+            http://localhost:8080/comment | grep "hello from CI" > /dev/null
+          curl -fsS -X POST -H "Content-Type: application/json" \
+            -d '{"lastId":1}' http://localhost:8080/load-more > /dev/null
+
+  deploy:
+    name: Deploy to Uberspace
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    concurrency:
+      group: deploy-imageboard
+      cancel-in-progress: false
+
+    env:
+      UBERSPACE_HOST: ${{ vars.UBERSPACE_HOST || 'leo.uberspace.de' }}
+      UBERSPACE_USER: ${{ vars.UBERSPACE_USER || 'andy' }}
+      UBERSPACE_PORT: ${{ vars.UBERSPACE_PORT || '22' }}
+      UBERSPACE_PATH: ${{ vars.UBERSPACE_PATH || '/home/andy/code/imageboard' }}
+      UBERSPACE_SERVICE: ${{ vars.UBERSPACE_SERVICE || 'imageboard' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Configure SSH
+        env:
+          UBERSPACE_SSH_KEY: ${{ secrets.UBERSPACE_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UBERSPACE_SSH_KEY" ]; then
+            echo "::error::Missing repository secret UBERSPACE_SSH_KEY. See README.md#deployment."
+            exit 1
+          fi
+
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$UBERSPACE_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          ssh-keyscan -p "$UBERSPACE_PORT" -H "$UBERSPACE_HOST" >> "$HOME/.ssh/known_hosts"
+
+      - name: Sync files
+        run: |
+          set -euo pipefail
+          rsync -rlptvz --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='node_modules/' \
+            --exclude='.env' \
+            --exclude='uploads/' \
+            --exclude='secrets.json' \
+            -e "ssh -p $UBERSPACE_PORT -i $HOME/.ssh/id_ed25519 -o StrictHostKeyChecking=yes" \
+            ./ "$UBERSPACE_USER@$UBERSPACE_HOST:$UBERSPACE_PATH/"
+
+      - name: Install dependencies and restart service
+        run: |
+          set -euo pipefail
+          ssh -p "$UBERSPACE_PORT" -i "$HOME/.ssh/id_ed25519" -o StrictHostKeyChecking=yes \
+            "$UBERSPACE_USER@$UBERSPACE_HOST" \
+            "set -e; cd '$UBERSPACE_PATH'; mkdir -p uploads; node --version; npm ci --omit=dev --no-audit --no-fund; supervisorctl restart '$UBERSPACE_SERVICE'; supervisorctl status '$UBERSPACE_SERVICE'"
