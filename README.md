@@ -108,7 +108,7 @@ ssh-copy-id -i ~/.ssh/uberspace_imageboard.pub andy@leo.uberspace.de
 gh secret set UBERSPACE_SSH_KEY --repo andy-9/imageboard < ~/.ssh/uberspace_imageboard
 ```
 
-The same key can be used for all three apps: add its public key to Uberspace once, then add the private key as `UBERSPACE_SSH_KEY` in each repository.
+Add the public key to Uberspace once, then add the private key as `UBERSPACE_SSH_KEY` in the repository.
 
 The workflow defaults to host `leo.uberspace.de`, user `andy`, port `22`, path `/home/andy/code/imageboard` and supervisor service `imageboard`. Override any of them with repository variables (**Settings → Secrets and variables → Actions → Variables**):
 
